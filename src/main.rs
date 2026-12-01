@@ -93,9 +93,12 @@ fn main() {
     while let Ok(msg) = rx.recv() {
         match msg {
             UiMessage::FocusChanged(target) => {
-                let info = target.info.clone();
+                let mut info = target.info.clone();
                 if info.is_editable && !info.is_password {
                     last_focus = Some(target);
+                } else if always_show && !info.is_password {
+                    // Keep the mic active in --always-show mode even when an app doesn't emit AT-SPI editable state.
+                    info.is_editable = true;
                 }
                 let _ = controller.on_focus_changed(info);
                 overlay.sync(controller.state());

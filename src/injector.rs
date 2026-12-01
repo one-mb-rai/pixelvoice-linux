@@ -1,4 +1,6 @@
 use std::process::Command;
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 
 use arboard::Clipboard;
 use atspi::proxy::editable_text::EditableTextProxy;
@@ -16,11 +18,25 @@ const KEYCODE_Z: u8 = 52;
 const KEYCODE_A: u8 = 38;
 const KEYCODE_BACKSPACE: u8 = 22;
 
+static CLIPBOARD: OnceLock<Mutex<Option<Clipboard>>> = OnceLock::new();
+
+fn set_persistent_clipboard(text: &str) {
+    let lock = CLIPBOARD.get_or_init(|| Mutex::new(Clipboard::new().ok()));
+    if let Ok(mut guard) = lock.lock() {
+        if guard.is_none() {
+            *guard = Clipboard::new().ok();
+        }
+        if let Some(cb) = guard.as_mut() {
+            let _ = cb.set_text(text.to_string());
+        }
+    }
+}
+
 /// Injects text into the focused Linux input control.
 /// Order:
 /// 1) AT-SPI2 `EditableText::insert_text` (works natively on GTK/Firefox Wayland apps)
 /// 2) `wtype` if installed (Wayland virtual-keyboard)
-/// 3) Clipboard (`arboard`) + X11 XTest `Ctrl+V` (works on X11 / XWayland apps)
+/// 3) Persistent Clipboard (`arboard`) + X11 XTest `Ctrl+V` (works on X11 / XWayland apps)
 /// Always leaves the dictated text on the clipboard if paste isn't accepted by a restricted Wayland surface.
 pub fn inject_text(text: &str, target: Option<&FocusTarget>) {
     if text.is_empty() {
@@ -37,9 +53,7 @@ pub fn inject_text(text: &str, target: Option<&FocusTarget>) {
         return;
     }
 
-    if let Ok(mut cb) = Clipboard::new() {
-        let _ = cb.set_text(text.to_string());
-    }
+    set_persistent_clipboard(text);
 
     if !try_xtest_combo(KEYCODE_CTRL_L, KEYCODE_V) {
         notify("PixelVoice", "Copied dictated text to clipboard (Ctrl+V to paste)");
@@ -76,36 +90,41 @@ fn try_atspi_insert(target: &FocusTarget, text: &str) -> bool {
     };
 
     rt.block_on(async move {
-        let Ok(conn) = AccessibilityConnection::new().await else {
-            return false;
-        };
-        let Ok(bus) = BusName::try_from(sender.as_str()) else {
-            return false;
-        };
-        let caret = match TextProxy::builder(conn.connection())
-            .destination(bus.clone())
-            .ok()
-            .and_then(|b| b.path(path.as_str()).ok())
-        {
-            Some(builder) => match builder.build().await {
-                Ok(tp) => tp.caret_offset().await.unwrap_or(0).max(0),
-                Err(_) => 0,
-            },
-            None => 0,
-        };
+        let fut = async move {
+            let Ok(conn) = AccessibilityConnection::new().await else {
+                return false;
+            };
+            let Ok(bus) = BusName::try_from(sender.as_str()) else {
+                return false;
+            };
+            let caret = match TextProxy::builder(conn.connection())
+                .destination(bus.clone())
+                .ok()
+                .and_then(|b| b.path(path.as_str()).ok())
+            {
+                Some(builder) => match builder.build().await {
+                    Ok(tp) => tp.caret_offset().await.unwrap_or(0).max(0),
+                    Err(_) => 0,
+                },
+                None => 0,
+            };
 
-        let Some(builder) = EditableTextProxy::builder(conn.connection())
-            .destination(bus)
-            .ok()
-            .and_then(|b| b.path(path.as_str()).ok())
-        else {
-            return false;
+            let Some(builder) = EditableTextProxy::builder(conn.connection())
+                .destination(bus)
+                .ok()
+                .and_then(|b| b.path(path.as_str()).ok())
+            else {
+                return false;
+            };
+            let Ok(editable) = builder.build().await else {
+                return false;
+            };
+            editable
+                .insert_text(caret, &payload, payload.chars().count() as i32)
+                .await
+                .unwrap_or(false)
         };
-        let Ok(editable) = builder.build().await else {
-            return false;
-        };
-        editable
-            .insert_text(caret, &payload, payload.chars().count() as i32)
+        tokio::time::timeout(Duration::from_millis(400), fut)
             .await
             .unwrap_or(false)
     })

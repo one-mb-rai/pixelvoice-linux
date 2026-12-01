@@ -118,7 +118,7 @@ pub fn spawn_floating_overlay(tx: Sender<UiMessage>, always_show: bool) -> Resul
     let _ = conn.flush();
 
     thread::spawn(move || {
-        run_x11_loop(conn, win, gc, tx, shared);
+        run_x11_loop(conn, win, gc, tx, shared, always_show);
     });
 
     Ok(handle)
@@ -130,8 +130,10 @@ fn run_x11_loop(
     gc: u32,
     tx: Sender<UiMessage>,
     shared: Arc<Mutex<SharedVisual>>,
+    initially_mapped: bool,
 ) {
-    let mut currently_mapped = false;
+    let mut currently_mapped = initially_mapped;
+    let mut last_pos = (i32::MIN, i32::MIN);
     let mut dragging = false;
     let mut drag_moved = false;
     let mut drag_start_root = (0i16, 0i16);
@@ -205,10 +207,13 @@ fn run_x11_loop(
                     currently_mapped = false;
                 }
                 if g.visible {
-                    let _ = conn.configure_window(
-                        win,
-                        &ConfigureWindowAux::new().x(g.x).y(g.y),
-                    );
+                    if last_pos != (g.x, g.y) {
+                        last_pos = (g.x, g.y);
+                        let _ = conn.configure_window(
+                            win,
+                            &ConfigureWindowAux::new().x(g.x).y(g.y),
+                        );
+                    }
                     draw_button(&conn, win, gc, &g.overlay_state);
                 }
                 let _ = conn.flush();
