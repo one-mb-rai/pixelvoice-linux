@@ -21,7 +21,11 @@ To keep the floating mic permanently visible for testing across all windows/term
 ```bash
 ./target/release/pixelvoice-linux --always-show
 ```
-To download the offline `ggml-base.en.bin` (~142 MB) Whisper model into `~/.config/pixelvoice/models/`:
+To override the backend on startup (`gemini`, `whisper`, `hybrid`, `mock`):
+```bash
+./target/release/pixelvoice-linux --always-show --backend whisper
+```
+To download the offline `ggml-base.en.bin` (~142 MB) Whisper model into `~/.config/pixelvoice/models/` (auto-selected when no API key is set):
 ```bash
 ./target/release/pixelvoice-linux --download-whisper
 ```

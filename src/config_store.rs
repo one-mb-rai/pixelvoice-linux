@@ -1,8 +1,8 @@
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use pixelvoice_core::AppConfig;
+use pixelvoice_core::{AppConfig, SttBackend};
 
 pub const DEFAULT_WHISPER_MODEL_FILE: &str = "ggml-base.en.bin";
 pub const DEFAULT_WHISPER_MODEL_URL: &str =
@@ -58,6 +58,14 @@ pub fn load_or_create_config() -> AppConfig {
             }
         }
     }
+
+    if cfg.backend == SttBackend::Gemini
+        && cfg.api_key.trim().is_empty()
+        && Path::new(cfg.whisper_model_path.trim()).is_file()
+    {
+        cfg.backend = SttBackend::LocalWhisper;
+    }
+
     cfg
 }
 

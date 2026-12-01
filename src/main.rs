@@ -32,6 +32,9 @@ fn main() {
                 println!("Saved Whisper model to: {}", p.display());
                 let mut cfg = load_or_create_config();
                 cfg.whisper_model_path = p.to_string_lossy().into_owned();
+                if cfg.api_key.trim().is_empty() {
+                    cfg.backend = SttBackend::LocalWhisper;
+                }
                 let _ = save_config(&cfg);
             }
             Err(e) => {
@@ -42,7 +45,21 @@ fn main() {
         return;
     }
 
-    let cfg = load_or_create_config();
+    let mut cfg = load_or_create_config();
+    if let Some(pos) = args.iter().position(|a| a == "--backend") {
+        if let Some(val) = args.get(pos + 1) {
+            cfg.backend = match val.to_ascii_lowercase().as_str() {
+                "gemini" => SttBackend::Gemini,
+                "whisper" | "local" | "local_whisper" => SttBackend::LocalWhisper,
+                "hybrid" | "hybrid_whisper_gemini" => SttBackend::HybridWhisperGemini,
+                "mock" => SttBackend::Mock,
+                other => {
+                    eprintln!("Unknown backend '{other}', keeping {:?}", cfg.backend);
+                    cfg.backend
+                }
+            };
+        }
+    }
     println!(
         "PixelVoice Linux started (backend={:?}, mode={:?}, config={})",
         cfg.backend,
@@ -90,12 +107,14 @@ fn main() {
                 match action {
                     HostAction::StartAudioCapture => {
                         if recorder.is_none() {
+                            println!("Listening...");
                             let tx_lvl = tx.clone();
                             match DesktopRecorder::start(buffer.clone(), move |lvl, count| {
                                 let _ = tx_lvl.send(UiMessage::AudioLevel(lvl, count));
                             }) {
                                 Ok(rec) => recorder = Some(rec),
                                 Err(err) => {
+                                    eprintln!("Audio capture error: {err}");
                                     controller.on_transcription_error(err.to_string());
                                     overlay.sync(controller.state());
                                     notify("PixelVoice Audio Error", &err.to_string());
@@ -105,6 +124,7 @@ fn main() {
                     }
                     HostAction::StopAudioCaptureAndTranscribe => {
                         if let Some(rec) = recorder.take() {
+                            println!("Transcribing ({:?})...", controller.config().backend);
                             let samples_16k = rec.stop_and_take_16k();
                             let cfg = controller.config().clone();
                             let tx_done = tx.clone();
@@ -132,15 +152,24 @@ fn main() {
             }
             UiMessage::TranscriptionDone(cmd) => {
                 match cmd {
-                    VoiceCommand::Undo => send_undo(),
-                    VoiceCommand::ClearAll => send_clear_all(),
-                    VoiceCommand::Text(text) => inject_text(&text, last_focus.as_ref()),
+                    VoiceCommand::Undo => {
+                        println!("Voice command: Undo");
+                        send_undo();
+                    }
+                    VoiceCommand::ClearAll => {
+                        println!("Voice command: ClearAll");
+                        send_clear_all();
+                    }
+                    VoiceCommand::Text(text) => {
+                        println!("Dictated: {text}");
+                        inject_text(&text, last_focus.as_ref());
+                    }
                 }
                 controller.on_transcription_finished();
                 overlay.sync(controller.state());
             }
             UiMessage::TranscriptionError(err) => {
-                log::error!("Transcription failed: {err}");
+                eprintln!("Transcription failed: {err}");
                 controller.on_transcription_error(&err);
                 overlay.sync(controller.state());
                 notify("PixelVoice Error", &err);
@@ -154,6 +183,7 @@ fn main() {
                     SttBackend::OpenAiCompatible | SttBackend::Mock => SttBackend::Gemini,
                 };
                 let label = format!("{:?} ({:?})", cfg.backend, cfg.mode);
+                println!("Switched backend -> {label}");
                 let _ = save_config(&cfg);
                 let _ = controller.update_config(cfg);
                 overlay.sync(controller.state());
@@ -166,6 +196,7 @@ fn main() {
                     DictationMode::Verbatim => DictationMode::Rambler,
                 };
                 let label = format!("{:?}", cfg.mode);
+                println!("Switched mode -> {label}");
                 let _ = save_config(&cfg);
                 let _ = controller.update_config(cfg);
                 overlay.sync(controller.state());
