@@ -1,0 +1,30 @@
+[package]
+name = "pixelvoice-linux"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Standalone Ubuntu/Linux floating voice dictation overlay powered by pixelvoice-core"
+
+[features]
+default = []
+# Enable with CMake + g++ + libclang-dev installed to embed whisper.cpp via whisper-rs:
+local-whisper = ["pixelvoice-core/local-whisper"]
+
+[dependencies]
+pixelvoice-core = { git = "https://github.com/one-mb-rai/pixelvoice-core.git", branch = "main", features = ["desktop-audio", "rustls-tls"] }
+atspi = { version = "0.30", features = ["tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+futures-lite = "2"
+zbus = "5"
+x11rb = { version = "0.14", features = ["shape", "xtest"] }
+arboard = "3"
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+log = "0.4"
+env_logger = "0.11"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

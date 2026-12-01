@@ -1,0 +1,21 @@
+name: Build Linux Release
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config cmake g++ libclang-dev
+      - run: cargo build --release --features local-whisper
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pixelvoice-linux
+          path: target/release/pixelvoice-linux
