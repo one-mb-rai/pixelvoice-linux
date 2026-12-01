@@ -10,7 +10,7 @@ Standalone **Ubuntu / Linux** voice dictation overlay written in **Rust** using 
   - `local_whisper`: Offline `whisper.cpp` via `whisper-rs` (`--features local-whisper`) or `whisper-cli` executable + offline Rust Rambler cleanup.
   - `hybrid_whisper_gemini`: Offline `whisper.cpp` transcription + Gemini Rambler cleanup.
   - `mock`: Offline test mode.
-- **Text Injection**: Uses AT-SPI2 `EditableText::insert_text` natively first, then `wtype` (if installed), then clipboard (`arboard`) + X11 `XTest` `Ctrl+V` (with clipboard notification fallback on restricted Wayland surfaces).
+- **Text Injection**: Uses AT-SPI2 `EditableText::insert_text` first, then the XDG Desktop `RemoteDesktop` portal (`ashpd` keyboard keysyms—works across native Wayland apps like GNOME Terminal, Firefox, Chrome, and editors after a 1-time system prompt), then `wtype`, then clipboard + X11 `XTest` fallback.
 
 ## Build & Run on Ubuntu
 ```bash

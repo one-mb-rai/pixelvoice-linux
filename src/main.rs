@@ -16,7 +16,7 @@ use crate::config_store::{
     config_path, download_default_whisper_model, load_or_create_config, save_config,
 };
 use crate::focus::{spawn_focus_watcher, FocusTarget, UiMessage};
-use crate::injector::{inject_text, notify, send_clear_all, send_undo};
+use crate::injector::{init_portal_input, inject_text, notify, send_clear_all, send_undo};
 use crate::overlay::spawn_floating_overlay;
 
 fn main() {
@@ -72,6 +72,7 @@ fn main() {
     let overlay = spawn_floating_overlay(tx.clone(), always_show)
         .expect("failed to initialize X11 floating mic overlay");
 
+    init_portal_input();
     spawn_focus_watcher(tx.clone());
 
     let mut controller = OverlayController::new(cfg);
